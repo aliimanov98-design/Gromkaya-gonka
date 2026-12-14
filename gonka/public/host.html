@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Громкая гонка — экран ведущего</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0b0b1a; color: #fff; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+  #app { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  header { height: 9vh; min-height: 56px; display: flex; align-items: center; padding: 0 2.2vw; gap: 2vw;
+    background: linear-gradient(90deg, #17173a, #2a1640 60%, #3a1630); border-bottom: 2px solid #2b2b55; }
+  .logo { font-size: 4.2vh; font-weight: 900; font-style: italic; letter-spacing: .1vh; white-space: nowrap; }
+  .logo span { color: #ff3b6b; } .logo em { color: #ffd400; font-style: italic; }
+  .call { flex: 1; text-align: center; font-size: 3vh; font-weight: 800; color: #ff8aa8; letter-spacing: .3vh; text-transform: uppercase; }
+  .timer { font-size: 4.6vh; font-weight: 900; font-variant-numeric: tabular-nums; min-width: 12vh; text-align: right; }
+  .count { font-size: 2.2vh; color: #b9b9e6; background: #0b0b1a; padding: .7vh 1.4vh; border-radius: 1vh; white-space: nowrap; }
+  main { flex: 1; position: relative; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  .overlay { position: absolute; inset: 0; display: none; }
+  .overlay.on { display: flex; }
+
+  /* Лобби */
+  #lobby { background: radial-gradient(ellipse at 30% 40%, #24124a 0%, #0b0b1a 70%); padding: 4vh 3vw; gap: 3vw; }
+  .qrBox { width: 42vh; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .qrBox img { width: 40vh; height: 40vh; background: #fff; border-radius: 2vh; padding: 1.2vh; box-shadow: 0 0 6vh rgba(255,59,107,.45); }
+  .qrBox .t1 { font-size: 3.6vh; font-weight: 900; margin-top: 3vh; text-align: center; }
+  .qrBox .t2 { font-size: 2.2vh; color: #b9b9e6; margin-top: 1vh; word-break: break-all; text-align: center; }
+  .joined { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .joined h2 { font-size: 4vh; margin: 0 0 2vh; font-weight: 900; font-style: italic; }
+  .joined h2 b { color: #ffd400; }
+  .chips { flex: 1; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 1vh; overflow: hidden; }
+  .chip { font-size: 2.1vh; font-weight: 700; padding: .8vh 1.5vh; border-radius: 3vh; background: #1b1b3a;
+    border: 2px solid var(--c); transition: transform .08s, box-shadow .08s; white-space: nowrap; }
+  .chip.off { opacity: .35; }
+  .empty { color: #7a7aa8; font-size: 2.6vh; }
+
+  /* Отсчёт */
+  #countdown { align-items: center; justify-content: center; background: rgba(11,11,26,.55); }
+  #countNum { font-size: 38vh; font-weight: 900; font-style: italic; color: #fff;
+    text-shadow: 0 0 6vh #ff3b6b, 0 0 2vh #ffd400; }
+  #countNum.pop { animation: pop .9s ease-out; }
+  @keyframes pop { from { transform: scale(1.6); opacity: 0; } 30% { opacity: 1; } to { transform: scale(1); } }
+
+  /* Итоги */
+  #results { background: radial-gradient(ellipse at 50% 30%, #2d1450 0%, #0b0b1a 75%); flex-direction: column; align-items: center; padding: 3vh 3vw; }
+  #results h2 { font-size: 6vh; font-weight: 900; font-style: italic; margin: 1vh 0 3vh;
+    background: linear-gradient(90deg, #ff3b6b, #ffd400); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .podium { display: flex; align-items: flex-end; gap: 2vw; height: 46vh; }
+  .step { width: 26vh; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+  .step .who { font-size: 3.6vh; font-weight: 900; text-align: center; margin-bottom: 1.4vh; max-width: 30vh; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .step .med { font-size: 7vh; }
+  .step .block { width: 100%; border-radius: 1.5vh 1.5vh 0 0; display: flex; align-items: flex-start; justify-content: center;
+    font-size: 8vh; font-weight: 900; padding-top: 1.5vh; color: rgba(255,255,255,.9); }
+  .rest { margin-top: 3vh; display: grid; grid-template-columns: repeat(4, auto); gap: 1vh 3vw; font-size: 2.3vh; color: #cfd0ff; }
+  .rest b { color: #fff; margin-right: .8vh; }
+
+  /* Пульт ведущего */
+  #ctrl { position: fixed; left: 50%; bottom: 1.6vh; transform: translateX(-50%); display: flex; gap: 1vh; align-items: center;
+    background: rgba(20,20,45,.92); border: 1px solid #34346a; padding: 1vh 1.4vh; border-radius: 1.6vh; z-index: 10;
+    transition: opacity .3s; font-size: 14px; }
+  #ctrl.hide { opacity: 0; pointer-events: none; }
+  #ctrl button { font-size: 15px; font-weight: 800; padding: 10px 16px; border-radius: 10px; border: 0; cursor: pointer; color: #fff; background: #34346a; }
+  #ctrl button.go { background: linear-gradient(90deg, #ff3b6b, #ff8a00); font-size: 17px; padding: 10px 26px; }
+  #ctrl select { font-size: 14px; padding: 8px; border-radius: 8px; background: #0b0b1a; color: #fff; border: 1px solid #34346a; }
+  #ctrl label { color: #b9b9e6; }
+  #keyMsg { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; font-size: 24px; background: #0b0b1a; z-index: 20; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo"><span>ГРОМКАЯ</span> <em>ГОНКА</em></div>
+    <div class="call" id="call">Сканируйте QR‑код и вводите имя</div>
+    <div class="timer" id="timer">0:30</div>
+    <div class="count">👤 <span id="cnt">0</span></div>
+  </header>
+  <main>
+    <canvas id="cv"></canvas>
+
+    <div class="overlay on" id="lobby">
+      <div class="qrBox">
+        <img id="qr" alt="QR">
+        <div class="t1">Наведите камеру 📱</div>
+        <div class="t2" id="url"></div>
+      </div>
+      <div class="joined">
+        <h2>Уже в игре: <b id="cnt2">0</b></h2>
+        <div class="chips" id="chips"><div class="empty">Ждём первых участников…</div></div>
+      </div>
+    </div>
+
+    <div class="overlay" id="countdown"><div id="countNum">3</div></div>
+
+    <div class="overlay" id="results">
+      <h2>ПОБЕДИТЕЛИ</h2>
+      <div class="podium" id="podium"></div>
+      <div class="rest" id="rest"></div>
+    </div>
+  </main>
+</div>
+
+<div id="ctrl">
+  <button class="go" id="bStart">▶ Старт</button>
+  <button id="bStop">⏹ Стоп</button>
+  <button id="bLobby">↺ Ещё раз</button>
+  <label>Время <select id="dur"><option>15</option><option>20</option><option selected>30</option><option>45</option><option>60</option></select> с</label>
+  <label>Чувствительность <select id="sens">
+    <option value="0.7">низкая</option><option value="1" selected>обычная</option><option value="1.3">высокая</option><option value="1.6">макс.</option></select></label>
+  <button id="bFull">⛶</button>
+  <button id="bReset" title="Удалить всех игроков">✕ Новая игра</button>
+</div>
+<div id="keyMsg">Неверный ключ ведущего. Откройте /host?key=ВАШ_КЛЮЧ</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const socket = io({ transports: ['websocket', 'polling'] });
+const key = new URLSearchParams(location.search).get('key') || '';
+const FINISH = 100;
+
+let state = { phase: 'lobby', duration: 30 }, clockOffset = 0;
+let players = [];                 // с сервера
+const view = new Map();           // id -> {shown score}
+let results = [];
+
+// QR и адрес для гостей
+const joinUrl = location.origin + '/';
+$('qr').src = '/qr.svg?u=' + encodeURIComponent(joinUrl);
+$('url').textContent = joinUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+
+socket.on('connect', () => socket.emit('host:hello', key, (r) => { if (!r.ok) $('keyMsg').style.display = 'flex'; }));
+socket.on('state', (s) => {
+  const prev = state.phase;
+  state = s; clockOffset = s.now - Date.now();
+  $('dur').value = String(s.duration);
+  $('sens').value = String(s.sensitivity);
+  if (prev !== s.phase) onPhase(prev);
+});
+socket.on('players', (p) => { players = p; renderLobby(); });
+socket.on('results', (r) => { results = r; renderResults(); });
+
+// ---- Пульт ----
+$('bStart').onclick = () => { beep(0); socket.emit('host:start'); };
+$('bStop').onclick = () => socket.emit('host:stop');
+$('bLobby').onclick = () => socket.emit('host:lobby');
+$('bReset').onclick = () => { if (confirm('Удалить всех игроков и начать заново?')) socket.emit('host:reset'); };
+$('dur').onchange = $('sens').onchange = () => socket.emit('host:settings', { duration: +$('dur').value, sensitivity: +$('sens').value });
+$('bFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'SELECT') return;
+  if (e.code === 'Space') { e.preventDefault(); state.phase === 'race' ? socket.emit('host:stop') : (state.phase === 'results' ? socket.emit('host:lobby') : $('bStart').onclick()); }
+  if (e.key === 'f' || e.key === 'а') $('bFull').onclick();
+  if (e.key === 'h' || e.key === 'р') $('ctrl').classList.toggle('hide');
+});
+// Пульт прячется, когда мышь не двигается
+let hideT; document.addEventListener('mousemove', () => { $('ctrl').classList.remove('hide'); clearTimeout(hideT); hideT = setTimeout(() => $('ctrl').classList.add('hide'), 3500); });
+
+// ---- Звук отсчёта ----
+let actx;
+function beep(kind) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (kind === 0) return actx.resume();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'square'; o.frequency.value = kind === 2 ? 880 : 440;
+    g.gain.setValueAtTime(0.18, actx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + (kind === 2 ? 0.7 : 0.25));
+    o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.8);
+  } catch (e) {}
+}
+
+// ---- Фазы ----
+let cdTimer;
+function onPhase(prev) {
+  ['lobby', 'countdown', 'results'].forEach(id => $(id).classList.remove('on'));
+  clearInterval(cdTimer);
+  if (state.phase === 'lobby') { $('lobby').classList.add('on'); $('call').textContent = 'Сканируйте QR‑код и вводите имя'; view.clear(); }
+  if (state.phase === 'countdown') {
+    view.clear();
+    $('countdown').classList.add('on'); $('call').textContent = 'Приготовьтесь кричать!';
+    let last = null;
+    const tick = () => {
+      const left = Math.ceil((state.startAt - (Date.now() + clockOffset)) / 1000);
+      const txt = left > 0 ? String(left) : 'ВПЕРЁД!';
+      if (txt !== last) { last = txt; const el = $('countNum'); el.textContent = txt; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); beep(left > 0 ? 1 : 2); }
+    };
+    tick(); cdTimer = setInterval(tick, 50);
+  }
+  if (state.phase === 'race') { $('call').textContent = 'Кричите в телефон!'; }
+  if (state.phase === 'results') { $('results').classList.add('on'); $('call').textContent = 'Финиш!'; }
+}
+
+// ---- Лобби ----
+function renderLobby() {
+  $('cnt').textContent = players.length; $('cnt2').textContent = players.length;
+  if (state.phase !== 'lobby') return;
+  const box = $('chips');
+  if (!players.length) { box.innerHTML = '<div class="empty">Ждём первых участников…</div>'; return; }
+  const ids = new Set(players.map(p => p.id));
+  [...box.children].forEach(ch => { if (!ids.has(ch.dataset.id)) ch.remove(); });
+  for (const p of players) {
+    let ch = box.querySelector('[data-id="' + CSS.escape(p.id) + '"]');
+    if (!ch) { ch = document.createElement('div'); ch.className = 'chip'; ch.dataset.id = p.id; box.appendChild(ch); }
+    ch.textContent = p.n;
+    ch.style.setProperty('--c', p.c);
+    ch.classList.toggle('off', !p.o);
+    const l = Math.max(0, p.l - 0.15);
+    ch.style.transform = 'scale(' + (1 + l * 0.35) + ')';
+    ch.style.boxShadow = l > 0.05 ? '0 0 ' + (l * 30) + 'px ' + p.c : 'none';
+  }
+}
+
+// ---- Итоги ----
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function renderResults() {
+  const top = results.slice(0, 3);
+  const order = [1, 0, 2];  // 2-е, 1-е, 3-е
+  const hgt = ['30vh', '22vh', '15vh'], med = ['🥇', '🥈', '🥉'], col = ['#ffd400', '#c0c6d8', '#e08a4a'];
+  $('podium').innerHTML = order.filter(i => top[i]).map(i =>
+    '<div class="step"><div class="med">' + med[i] + '</div><div class="who" style="color:' + esc(top[i].c) + '">' + esc(top[i].n) + '</div>' +
+    '<div class="block" style="height:' + hgt[i] + ';background:linear-gradient(180deg,' + col[i] + ',' + col[i] + '55)">' + (i + 1) + '</div></div>').join('');
+  $('rest').innerHTML = results.slice(3, 15).map(r => '<div><b>' + r.place + '.</b>' + esc(r.n) + '</div>').join('');
+}
+
+// ---- Трасса (canvas) ----
+const cv = $('cv'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize() { DPR = Math.min(2, window.devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * DPR; cv.height = H * DPR; }
+window.addEventListener('resize', resize); resize();
+
+function fmt(sec) { sec = Math.max(0, Math.ceil(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+
+function draw() {
+  requestAnimationFrame(draw);
+  const now = Date.now() + clockOffset;
+  // таймер
+  let left = state.duration;
+  if (state.phase === 'race') left = (state.endAt - now) / 1000;
+  else if (state.phase === 'results') left = 0;
+  $('timer').textContent = fmt(left);
+  $('timer').style.color = (state.phase === 'race' && left <= 5) ? '#ff3b6b' : '#fff';
+
+  if (state.phase === 'lobby') return;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#0d0d22'; ctx.fillRect(0, 0, W, H);
+
+  const n = players.length;
+  if (!n) return;
+  const cols = n <= 34 ? 1 : n <= 80 ? 2 : 3;
+  const rows = Math.ceil(n / cols);
+  const pad = 12, gap = 18;
+  const colW = (W - pad * 2 - gap * (cols - 1)) / cols;
+  const laneH = (H - pad * 2) / rows;
+  const numW = Math.min(34, laneH * 1.6 + 8);
+  const fontPx = Math.max(9, Math.min(22, laneH * 0.62));
+
+  // места для медалей
+  const finishers = players.filter(p => p.f).sort((a, b) => a.f - b.f);
+  const medal = new Map(finishers.slice(0, 3).map((p, i) => [p.id, ['🥇', '🥈', '🥉'][i]]));
+  const leaderScore = Math.max(...players.map(p => p.s));
+
+  players.forEach((p, i) => {
+    const c = Math.floor(i / rows), r = i % rows;
+    const x0 = pad + c * (colW + gap), y = pad + r * laneH;
+    const trackX = x0 + numW, trackW = colW - numW - 6;
+    // плавное движение
+    let v = view.get(p.id); if (!v) { v = { s: 0 }; view.set(p.id, v); }
+    v.s += (p.s - v.s) * 0.18;
+    const frac = Math.min(1, v.s / FINISH);
+
+    // фон дорожки
+    ctx.fillStyle = r % 2 ? '#14142e' : '#181838';
+    ctx.fillRect(x0, y + 1, colW, laneH - 2);
+    // номер
+    ctx.fillStyle = '#6f6fa6'; ctx.font = '700 ' + Math.max(8, fontPx * 0.8) + 'px system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(i + 1), x0 + numW / 2, y + laneH / 2);
+    // финишная клетка
+    const fx = trackX + trackW - 8, cs = Math.max(3, Math.min(6, laneH / 4));
+    for (let yy = y + 1, k = 0; yy < y + laneH - 1; yy += cs, k++) {
+      ctx.fillStyle = k % 2 ? '#ffffff' : '#222'; ctx.fillRect(fx, yy, cs, Math.min(cs, y + laneH - 1 - yy));
+      ctx.fillStyle = k % 2 ? '#222' : '#ffffff'; ctx.fillRect(fx + cs, yy, cs, Math.min(cs, y + laneH - 1 - yy));
+    }
+    // полоса
+    const bh = Math.max(3, laneH * 0.5), by = y + (laneH - bh) / 2;
+    const bx = trackX, bw = Math.max(bh, (trackW - 8) * frac);
+    const g = ctx.createLinearGradient(bx, 0, bx + bw, 0);
+    g.addColorStop(0, p.c + '10'); g.addColorStop(0.7, p.c + 'aa'); g.addColorStop(1, p.c);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx, by, bw, bh, bh / 2) : ctx.rect(bx, by, bw, bh); ctx.fill();
+    // светящаяся «голова»
+    const hx = bx + bw, hy = y + laneH / 2;
+    const glow = 0.35 + Math.min(1, p.l) * 0.9;
+    ctx.save(); ctx.shadowColor = p.c; ctx.shadowBlur = 6 + 22 * p.l;
+    ctx.fillStyle = '#fff'; ctx.globalAlpha = Math.min(1, glow);
+    ctx.beginPath(); ctx.arc(hx - bh / 2, hy, bh * 0.42, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    // имя
+    const isLead = p.s > 0 && p.s === leaderScore;
+    ctx.font = (isLead ? '900 ' : '700 ') + fontPx + 'px system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    const label = (medal.get(p.id) ? medal.get(p.id) + ' ' : (isLead ? '👑 ' : '')) + p.n;
+    const tw = ctx.measureText(label).width;
+    if (hx + 8 + tw < fx - 4) { ctx.textAlign = 'left'; ctx.fillStyle = p.o ? '#fff' : '#777'; ctx.fillText(label, hx + 8, hy); }
+    else { ctx.textAlign = 'right'; ctx.fillStyle = '#0b0b1a'; ctx.fillText(label, hx - bh - 4, hy); }
+  });
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

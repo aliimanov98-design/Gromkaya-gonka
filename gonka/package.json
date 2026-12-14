@@ -1,0 +1,19 @@
+{
+  "name": "gromkaya-gonka",
+  "version": "1.0.0",
+  "description": "Громкая гонка — игра для корпоратива",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^4.22.3",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.4"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

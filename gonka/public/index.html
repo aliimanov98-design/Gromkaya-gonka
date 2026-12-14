@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0b0b1a">
+<link rel="icon" href="data:,">
+<title>Громкая гонка</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #0b0b1a; color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; overflow: hidden; }
+  .screen { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center;
+    justify-content: center; padding: 24px; text-align: center; }
+  .screen.on { display: flex; }
+  h1 { font-size: 34px; margin: 0 0 6px; font-weight: 900; letter-spacing: 1px; font-style: italic;
+    background: linear-gradient(90deg, #ff3b6b, #ffd400); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { color: #9a9ac0; margin-bottom: 28px; font-size: 16px; }
+  input { width: 100%; max-width: 340px; font-size: 22px; padding: 16px 18px; border-radius: 16px; border: 2px solid #2b2b55;
+    background: #15152e; color: #fff; outline: none; text-align: center; }
+  input:focus { border-color: #ff3b6b; }
+  button { margin-top: 16px; width: 100%; max-width: 340px; font-size: 22px; font-weight: 800; padding: 18px; border: 0;
+    border-radius: 16px; color: #fff; background: linear-gradient(90deg, #ff3b6b, #ff8a00); cursor: pointer; }
+  button:disabled { opacity: .5; }
+  .err { color: #ff6b6b; min-height: 22px; margin-top: 12px; font-size: 15px; }
+  .name { font-size: 26px; font-weight: 800; margin-bottom: 4px; }
+  .hint { color: #9a9ac0; font-size: 16px; line-height: 1.4; max-width: 320px; }
+  .meter { width: 86px; height: 46vh; max-height: 360px; border-radius: 43px; background: #15152e; border: 2px solid #2b2b55;
+    position: relative; overflow: hidden; margin: 22px 0; }
+  .meter .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
+    background: linear-gradient(0deg, #00e5a0, #ffd400 55%, #ff3b6b); transition: height .06s linear; }
+  .meter .thr { position: absolute; left: 0; right: 0; bottom: 12%; border-top: 2px dashed rgba(255,255,255,.35); }
+  .big { font-size: 64px; font-weight: 900; font-style: italic; line-height: 1; }
+  .shout { font-size: 44px; font-weight: 900; font-style: italic; color: #ffd400; animation: pulse .5s infinite alternate; }
+  @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.08); } }
+  .place { font-size: 20px; color: #cfd0ff; }
+  .place b { font-size: 34px; color: #fff; }
+  .dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
+  .medal { font-size: 90px; }
+  .ok { color: #7cff4f; font-weight: 700; }
+</style>
+</head>
+<body>
+
+<!-- 1. Ввод имени -->
+<div class="screen on" id="sJoin">
+  <h1>ГРОМКАЯ ГОНКА</h1>
+  <div class="sub">Кричи в телефон — и обгоняй коллег!</div>
+  <input id="name" maxlength="18" placeholder="Ваше имя" autocomplete="off" enterkeyhint="go">
+  <button id="joinBtn">Играть 🎤</button>
+  <div class="err" id="joinErr"></div>
+  <div class="hint" style="margin-top:10px">Разрешите доступ к микрофону, когда телефон спросит</div>
+</div>
+
+<!-- 2. Ожидание старта -->
+<div class="screen" id="sWait">
+  <div class="name"><span class="dot" id="myDot"></span><span id="myName"></span></div>
+  <div class="hint" id="waitText">Вы в игре! Смотрите на большой экран — гонка скоро начнётся.</div>
+  <div class="meter"><div class="thr"></div><div class="fill" id="fillWait"></div></div>
+  <div class="hint">Проверка микрофона: скажите что‑нибудь — шкала должна прыгать. <span class="ok" id="micOk"></span></div>
+</div>
+
+<!-- 3. Отсчёт -->
+<div class="screen" id="sCount">
+  <div class="hint">Приготовьтесь!</div>
+  <div class="big" id="countNum" style="font-size:140px">3</div>
+</div>
+
+<!-- 4. Гонка -->
+<div class="screen" id="sRace">
+  <div class="shout">КРИЧИ!!!</div>
+  <div class="meter"><div class="thr"></div><div class="fill" id="fillRace"></div></div>
+  <div class="place" id="racePlace">Место: <b>—</b></div>
+</div>
+
+<!-- 5. Итог -->
+<div class="screen" id="sDone">
+  <div class="medal" id="medal">🏁</div>
+  <div class="big" id="donePlace">—</div>
+  <div class="hint" id="doneText" style="margin-top:12px"></div>
+</div>
+
+<!-- Нет микрофона -->
+<div class="screen" id="sMic">
+  <h1 style="font-size:26px">Нужен микрофон</h1>
+  <div class="hint" id="micErr">Разрешите доступ к микрофону для этого сайта в настройках браузера и нажмите кнопку ниже.</div>
+  <button id="micRetry">Попробовать снова</button>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const socket = io({ transports: ['websocket', 'polling'] });
+let me = { id: localStorage.getItem('gonka_id') || '', name: localStorage.getItem('gonka_name') || '' };
+let joined = false, state = { phase: 'lobby' }, clockOffset = 0;
+let level = 0, audioCtx = null, analyser = null, buf = null, wakeLock = null;
+
+$('name').value = me.name;
+
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+}
+
+// ---- Микрофон ----
+async function startMic() {
+  if (analyser) { if (audioCtx.state !== 'running') await audioCtx.resume(); return true; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  audioCtx = new AC();
+  await audioCtx.resume();
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+  });
+  const src = audioCtx.createMediaStreamSource(stream);
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 1024;
+  buf = new Float32Array(analyser.fftSize);
+  src.connect(analyser);
+  return true;
+}
+
+function readLevel() {
+  if (!analyser) return 0;
+  analyser.getFloatTimeDomainData(buf);
+  let sum = 0;
+  for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+  const rms = Math.sqrt(sum / buf.length);
+  const db = 20 * Math.log10(rms + 1e-8);       // тишина ≈ -60, крик в упор ≈ -5
+  return Math.max(0, Math.min(1, (db + 48) / 40));
+}
+
+let smooth = 0, sawSound = false;
+setInterval(() => {
+  const raw = readLevel();
+  smooth = raw > smooth ? raw : smooth * 0.8 + raw * 0.2;   // быстрая атака, плавный спад
+  level = smooth;
+  const h = (level * 100).toFixed(0) + '%';
+  $('fillWait').style.height = h;
+  $('fillRace').style.height = h;
+  if (level > 0.35 && !sawSound) { sawSound = true; $('micOk').textContent = '✓ Микрофон работает'; }
+  if (joined && socket.connected) socket.emit('lvl', Math.round(level * 1000) / 1000);
+}, 80);
+
+async function keepAwake() {
+  try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => wakeLock = null); } } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') { keepAwake(); if (audioCtx && audioCtx.state !== 'running') audioCtx.resume(); }
+});
+
+// ---- Вход ----
+async function join() {
+  const name = $('name').value.trim();
+  if (!name) { $('joinErr').textContent = 'Введите имя'; return; }
+  $('joinBtn').disabled = true; $('joinErr').textContent = '';
+  try {
+    await startMic();
+  } catch (e) {
+    $('joinBtn').disabled = false;
+    $('micErr').textContent = (location.protocol !== 'https:' && location.hostname !== 'localhost')
+      ? 'Микрофон работает только через https://. Попросите ведущего открыть игру по защищённой ссылке.'
+      : 'Разрешите доступ к микрофону для этого сайта в настройках браузера и нажмите кнопку ниже.';
+    show('sMic'); return;
+  }
+  keepAwake();
+  socket.emit('join', { name, id: me.id }, (res) => {
+    $('joinBtn').disabled = false;
+    if (!res || !res.ok) { $('joinErr').textContent = (res && res.error) || 'Ошибка, попробуйте ещё раз'; return; }
+    me = { id: res.id, name, color: res.color };
+    localStorage.setItem('gonka_id', me.id); localStorage.setItem('gonka_name', name);
+    joined = true;
+    $('myName').textContent = name; $('myDot').style.background = res.color;
+    render();
+  });
+}
+$('joinBtn').onclick = join;
+$('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
+$('micRetry').onclick = () => { show('sJoin'); join(); };
+
+// Переподключение: если сервер перезапустился или пропала сеть — входим снова тихо
+socket.on('connect', () => {
+  if (joined && me.id) socket.emit('join', { name: me.name, id: me.id }, (res) => { if (!res || !res.ok) { joined = false; show('sJoin'); } });
+});
+socket.on('kicked', () => { joined = false; localStorage.removeItem('gonka_id'); me.id = ''; show('sJoin'); });
+
+// ---- Состояние игры ----
+socket.on('state', (s) => { state = s; clockOffset = s.now - Date.now(); render(); });
+socket.on('me', (m) => {
+  $('racePlace').innerHTML = m.finished ? '🏁 Финиш! Место: <b>' + m.place + '</b> из ' + m.total
+                                        : 'Место: <b>' + m.place + '</b> из ' + m.total;
+});
+socket.on('myResult', (r) => {
+  $('medal').textContent = r.place === 1 ? '🥇' : r.place === 2 ? '🥈' : r.place === 3 ? '🥉' : '🏁';
+  $('donePlace').textContent = r.place + ' место';
+  $('doneText').textContent = 'из ' + r.total + ' участников' + (r.finished ? ' · дошли до финиша!' : '');
+});
+
+let countTimer = null;
+function render() {
+  if (!joined) return;
+  clearInterval(countTimer);
+  if (state.phase === 'lobby') { $('waitText').textContent = 'Вы в игре! Смотрите на большой экран — гонка скоро начнётся.'; show('sWait'); }
+  else if (state.phase === 'countdown') {
+    show('sCount');
+    const tick = () => {
+      const left = Math.ceil((state.startAt - (Date.now() + clockOffset)) / 1000);
+      $('countNum').textContent = left > 0 ? left : 'ВПЕРЁД!';
+    };
+    tick(); countTimer = setInterval(tick, 100);
+  }
+  else if (state.phase === 'race') { $('racePlace').innerHTML = 'Место: <b>—</b>'; show('sRace'); if (navigator.vibrate) navigator.vibrate(200); }
+  else if (state.phase === 'results') { $('donePlace').textContent = '…'; show('sDone'); }
+}
+</script>
+</body>
+</html>
